@@ -1,0 +1,5 @@
+BrainBeat Standalone / PW-SH2 only (ED-SH2)
+
+Copy the BrainBeat folder inside アプリ into the existing アプリ directory on the SD card. Do not replace the BrainLILO folder, LOADER, uEnv.txt, or other Brainux files. Open BrainBeat in the CE app menu, save and close other apps first, and confirm the handoff.
+
+The launcher is a modified BrainLILO (GPL; pinned sources listed in source/upstream.txt) using a uniquely named BBT0: driver. Like BrainLILO, it copies a driver DLL to Windows and registers it during the CE session; the driver name and destination are separate from BrainLILO. The payload is a separate U-Boot binary with the animation embedded. It runs before ordinary preboot and does not import uEnv.txt or start Linux. The original 24-second silent animation uses a 120 BPM timeline, 20 FPS target, and the already initialized LCD framebuffer. It stops at a reset message; reset the device to return to CE. No flash/firmware update or partition changes. Actual boot/display on physical hardware are not verified; if the screen hangs, use the normal device reset procedure. This is not the original Bad Apple video or music.

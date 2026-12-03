@@ -1,0 +1,74 @@
+name: Build BrainBeat standalone CE launcher
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'brainbeat/**'
+      - '.github/workflows/build-brainbeat.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: project
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: brain-hackers/brainlilo
+          ref: 2ec8f7827e40ec8dfe6b7f5b0200e1effaf1b855
+          path: lilo
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: brain-hackers/u-boot-brain
+          ref: e8fc0d0cf39d9cd06245ef1777d1cf54258e5cb6
+          path: uboot
+          persist-credentials: false
+      - name: Patch separate launcher and U-Boot
+        run: |
+          python3 project/brainbeat/patch.py lilo uboot
+          cp project/brainbeat/demo.c uboot/common/brainbeat.c
+      - name: Build PW-SH2 bootloader with embedded animation
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work/uboot debian:bullseye bash -euxc '
+            printf "%s\n" "deb [check-valid-until=no] http://archive.debian.org/debian bullseye main" > /etc/apt/sources.list
+            rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources
+            apt-get -o Acquire::Retries=3 update
+            apt-get install -y --no-install-recommends gcc-arm-linux-gnueabi libc6-dev-armel-cross make gcc bison flex bc libssl-dev python3 python3-dev python3-setuptools swig device-tree-compiler
+            make CROSS_COMPILE=arm-linux-gnueabi- pwsh2_defconfig
+            make -j2 CROSS_COMPILE=arm-linux-gnueabi- u-boot.bin
+            arm-linux-gnueabi-nm u-boot | grep brainbeat_demo
+            test "$(stat -c %s u-boot.bin)" -lt 1572864
+          '
+      - name: Build CE launcher
+        run: |
+          curl -fL --retry 3 https://github.com/brain-hackers/cegcc-build/releases/download/2026-04-14-154823/cegcc-x86_64-2026-04-14-154823.zip -o /tmp/cegcc.zip
+          unzip -q /tmp/cegcc.zip -d /tmp/cegcc
+          compiler=$(find /tmp/cegcc -name arm-mingw32ce-g++ -print -quit)
+          test -n "$compiler"
+          prefix=$(dirname "$(dirname "$compiler")")
+          make -C lilo PREFIX="$prefix"
+      - name: Package folder and GPL sources
+        run: |
+          app="dist/アプリ/BrainBeat"
+          mkdir -p "$app" dist/source
+          cp lilo/BrainLILO.exe "$app/AppMain.exe"
+          cp lilo/BrainLILO.dll "$app/BrainBeatLoader.dll"
+          cp lilo/BrainLILODrv.dll "$app/BrainBeatDrv.dll"
+          cp uboot/u-boot.bin "$app/brainbeat-boot.bin"
+          touch "$app/index.din" "$app/AppMain.cfg"
+          cp project/brainbeat/README.txt dist/
+          cp project/brainbeat/{demo.c,patch.py} dist/source/
+          cp lilo/LICENSE dist/source/BrainLILO-LICENSE
+          cp uboot/Licenses/README dist/source/U-Boot-LICENSE-README
+          printf '%s\n' 'BrainLILO: https://github.com/brain-hackers/brainlilo/tree/2ec8f7827e40ec8dfe6b7f5b0200e1effaf1b855' 'U-Boot: https://github.com/brain-hackers/u-boot-brain/tree/e8fc0d0cf39d9cd06245ef1777d1cf54258e5cb6' > dist/source/upstream.txt
+          (cd dist && zip -r ../BrainBeat-Standalone.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brainbeat-standalone
+          path: BrainBeat-Standalone.zip
+          if-no-files-found: error
