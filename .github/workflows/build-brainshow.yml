@@ -1,0 +1,57 @@
+name: Build BrainShow bare-metal demo for PW-SH2
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'brainshow/**'
+      - '.github/workflows/build-brainshow.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: brain-hackers/u-boot-brain
+          ref: e8fc0d0cf39d9cd06245ef1777d1cf54258e5cb6
+          path: uboot
+          persist-credentials: false
+      - name: Test procedural renderer
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror brainshow/test.c -o /tmp/brainshow-test
+          /tmp/brainshow-test
+      - name: Integrate with Sharp framebuffer and boot sequence
+        run: python3 brainshow/patch.py uboot
+      - name: Cross-compile actual PW-SH2 U-Boot
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work debian:trixie bash -euxc '
+            apt-get update
+            apt-get install -y --no-install-recommends bc bison build-essential ca-certificates flex gcc-arm-linux-gnueabi libssl-dev libncurses-dev python3 python3-pyelftools python3-setuptools swig device-tree-compiler
+            make -C uboot CROSS_COMPILE=arm-linux-gnueabi- pwsh2_defconfig
+            make -C uboot CROSS_COMPILE=arm-linux-gnueabi- -j2 u-boot.bin
+            arm-linux-gnueabi-nm uboot/u-boot | grep " brainshow_run$"
+            arm-linux-gnueabi-readelf -A uboot/u-boot
+            test -s uboot/u-boot.bin
+          '
+      - name: Package RAM-loaded bootloader and corresponding source
+        run: |
+          mkdir -p dist/LOADER dist/source
+          cp uboot/u-boot.bin dist/LOADER/
+          cp brainshow/README.md dist/
+          cp brainshow/brainshow.h brainshow/patch.py brainshow/test.c dist/source/
+          cp uboot/Licenses/README dist/source/UBOOT-LICENSE.txt
+          git -C uboot rev-parse HEAD > dist/source/UPSTREAM.txt
+          printf '%s\n' 'https://github.com/brain-hackers/u-boot-brain' >> dist/source/UPSTREAM.txt
+          git -C uboot diff > dist/source/uboot.patch
+          cd dist
+          zip -r ../BrainShow-PW-SH2.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BrainShow-PW-SH2
+          path: BrainShow-PW-SH2.zip
+          if-no-files-found: error
