@@ -27,5 +27,5 @@ def launcher(s):
     return s
 edit(lilo/'bootloader.cpp',launcher)
 # Invoke the demo before the usual preboot environment import / autoboot.
-edit(uboot/'common/main.c',lambda s:replace(s,'\tcli_init();','\tcli_init();\n\t{ extern void brainbeat_demo(void); brainbeat_demo(); }\n\tputs("\\nBrainBeat ended. Reset the device to return to Windows CE.\\n");\n\tfor (;;) mdelay(100);'))
+edit(uboot/'common/main.c',lambda s:replace('#include <linux/delay.h>\n'+s,'\tcli_init();','\tcli_init();\n\t{ extern void brainbeat_demo(void); brainbeat_demo(); }\n\tputs("\\nBrainBeat ended. Reset the device to return to Windows CE.\\n");\n\tfor (;;) mdelay(100);'))
 edit(uboot/'common/Makefile',lambda s:replace(s,'obj-y += main.o','obj-y += main.o brainbeat.o'))
